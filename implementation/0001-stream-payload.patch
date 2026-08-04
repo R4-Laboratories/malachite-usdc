@@ -1,0 +1,218 @@
+From 6531ec74c8522dc327967f2ffc32007540d105a0 Mon Sep 17 00:00:00 2001
+From: humuhumu33 <iloveyousomuch33@proton.me>
+Date: Tue, 4 Aug 2026 21:07:01 +0100
+Subject: [PATCH] feat(test): make proposal Data parts carry configurable
+ payload bytes
+
+The standalone test app streams values as their prime factors, so Data
+parts are ~8 bytes each and test.max_block_size / test.txs_per_part have
+no effect on the wire. Value-propagation cost - the stage ADR-003 calls
+out as performance-critical - is therefore unmeasurable with this app,
+and ValuePayload::ProposalOnly's TODO ("add small block app to test this
+option") has nothing realistic to exercise it against.
+
+This change adds an opt-in test.stream_payload flag (default false, zero
+behavior change). When enabled, Data parts carry deterministic synthetic
+transaction bytes honoring max_block_size (total per value) and
+txs_per_part (256-byte transactions per part). Payload bytes are included
+in the part-signature hash on both the build and verify paths.
+
+- proto: ProposalData gains an additive optional payload field
+- config: TestConfig.stream_payload, serde(default), false by default
+- app: payload chunk generation + hashing in build_proposal_parts and
+  verify_proposal_parts; value assembly unchanged
+
+Smoke-tested: 4-node deterministic testnet with stream_payload = true
+decides 46 heights in 25s with 1 MiB values; signatures verify.
+
+Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>
+---
+ code/crates/config/src/lib.rs          |  7 +++
+ code/crates/test/app/src/state.rs      | 61 +++++++++++++++++++++++++-
+ code/crates/test/proto/consensus.proto |  3 ++
+ code/crates/test/src/proposal_part.rs  | 21 +++++++--
+ 4 files changed, 87 insertions(+), 5 deletions(-)
+
+diff --git a/code/crates/config/src/lib.rs b/code/crates/config/src/lib.rs
+index 6b2045a..8dfb13c 100644
+--- a/code/crates/config/src/lib.rs
++++ b/code/crates/config/src/lib.rs
+@@ -799,6 +799,12 @@ pub struct VoteExtensionsConfig {
+ pub struct TestConfig {
+     pub max_block_size: ByteSize,
+     pub txs_per_part: usize,
++    /// When enabled, the test app fills proposal `Data` parts with synthetic
++    /// transaction bytes sized by `max_block_size` and `txs_per_part`, making
++    /// value-propagation cost measurable. Defaults to `false` (current behavior:
++    /// parts carry only the value's prime factors, a few bytes per value).
++    #[serde(default)]
++    pub stream_payload: bool,
+     pub time_allowance_factor: f32,
+     #[serde(with = "humantime_serde")]
+     pub exec_time_per_tx: Duration,
+@@ -816,6 +822,7 @@ impl Default for TestConfig {
+         Self {
+             max_block_size: ByteSize::mib(1),
+             txs_per_part: 256,
++            stream_payload: false,
+             time_allowance_factor: 0.5,
+             exec_time_per_tx: Duration::from_millis(1),
+             max_retain_blocks: 1000,
+diff --git a/code/crates/test/app/src/state.rs b/code/crates/test/app/src/state.rs
+index 17ab971..05bd9b1 100644
+--- a/code/crates/test/app/src/state.rs
++++ b/code/crates/test/app/src/state.rs
+@@ -248,6 +248,7 @@ impl State {
+             // number, which is guaranteed by the `PartStreamsMap`.
+             for part in parts.parts.iter().filter_map(|part| part.as_data()) {
+                 hasher.update(part.factor.to_be_bytes());
++                hasher.update(&part.payload);
+             }
+ 
+             hasher.finalize()
+@@ -532,6 +533,48 @@ impl State {
+         ))
+     }
+ 
++    /// Synthetic transaction bytes for proposal parts, honoring
++    /// `test.max_block_size` (total bytes per value) and `test.txs_per_part`
++    /// (transactions per part, 256 bytes each). Returns no chunks unless
++    /// `test.stream_payload` is enabled.
++    fn make_payload_chunks(&self, height: Height, round: Round) -> Vec<bytes::Bytes> {
++        const TX_BYTES: usize = 256;
++
++        if !self.config.test.stream_payload {
++            return Vec::new();
++        }
++
++        let total = self.config.test.max_block_size.as_u64() as usize;
++        let per_part = TX_BYTES * self.config.test.txs_per_part.max(1);
++
++        // Deterministic filler derived from (height, round) so runs are reproducible
++        let mut seed = height
++            .as_u64()
++            .wrapping_mul(0x9E37_79B9_7F4A_7C15)
++            .wrapping_add(round.as_i64() as u64);
++        let mut page = Vec::with_capacity(4096);
++        while page.len() < 4096 {
++            seed ^= seed << 13;
++            seed ^= seed >> 7;
++            seed ^= seed << 17;
++            page.extend_from_slice(&seed.to_le_bytes());
++        }
++
++        let mut chunks = Vec::new();
++        let mut remaining = total;
++        while remaining > 0 {
++            let n = remaining.min(per_part);
++            let mut chunk = Vec::with_capacity(n);
++            while chunk.len() < n {
++                let take = (n - chunk.len()).min(page.len());
++                chunk.extend_from_slice(&page[..take]);
++            }
++            chunks.push(bytes::Bytes::from(chunk));
++            remaining -= n;
++        }
++        chunks
++    }
++
+     fn stream_id(&self) -> StreamId {
+         let mut bytes = Vec::with_capacity(size_of::<u64>() + size_of::<u32>());
+         bytes.extend_from_slice(&self.current_height.as_u64().to_be_bytes());
+@@ -567,10 +610,24 @@ impl State {
+ 
+         // Data
+         {
+-            for factor in factor_value(value.value.clone()) {
+-                parts.push(ProposalPart::Data(ProposalData::new(factor)));
++            let payload_chunks = self.make_payload_chunks(value.height, value.round);
++            let mut chunks = payload_chunks.into_iter();
+ 
++            for factor in factor_value(value.value.clone()) {
++                // Attach at most one payload chunk per factor-carrying part
++                let payload = chunks.next().unwrap_or_default();
+                 hasher.update(factor.to_be_bytes().as_slice());
++                hasher.update(&payload);
++                parts.push(ProposalPart::Data(ProposalData::with_payload(
++                    factor, payload,
++                )));
++            }
++
++            // Remaining chunks ride in factor-neutral parts (factor = 1)
++            for payload in chunks {
++                hasher.update(1u64.to_be_bytes().as_slice());
++                hasher.update(&payload);
++                parts.push(ProposalPart::Data(ProposalData::with_payload(1, payload)));
+             }
+         }
+ 
+diff --git a/code/crates/test/proto/consensus.proto b/code/crates/test/proto/consensus.proto
+index ebb4ed2..15a2be0 100644
+--- a/code/crates/test/proto/consensus.proto
++++ b/code/crates/test/proto/consensus.proto
+@@ -64,6 +64,9 @@ message ProposalInit {
+ 
+ message ProposalData {
+     uint64 factor = 1;
++    // Synthetic transaction bytes carried by this part when the test app is
++    // configured with `test.stream_payload = true`. Empty otherwise.
++    bytes payload = 2;
+ }
+ 
+ message ProposalFin {
+diff --git a/code/crates/test/src/proposal_part.rs b/code/crates/test/src/proposal_part.rs
+index f2dcf9c..513cbc8 100644
+--- a/code/crates/test/src/proposal_part.rs
++++ b/code/crates/test/src/proposal_part.rs
+@@ -11,15 +11,26 @@ use crate::{Address, Height, TestContext};
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+ pub struct ProposalData {
+     pub factor: u64,
++    /// Synthetic transaction bytes carried by this part when the test app is
++    /// configured with `test.stream_payload = true`. Empty otherwise.
++    #[serde(default)]
++    pub payload: Bytes,
+ }
+ 
+ impl ProposalData {
+     pub fn new(factor: u64) -> Self {
+-        Self { factor }
++        Self {
++            factor,
++            payload: Bytes::new(),
++        }
++    }
++
++    pub fn with_payload(factor: u64, payload: Bytes) -> Self {
++        Self { factor, payload }
+     }
+ 
+     pub fn size_bytes(&self) -> usize {
+-        std::mem::size_of::<u64>()
++        std::mem::size_of::<u64>() + self.payload.len()
+     }
+ }
+ 
+@@ -127,7 +138,10 @@ impl Protobuf for ProposalPart {
+                     .ok_or_else(|| ProtoError::missing_field::<Self::Proto>("proposer"))
+                     .and_then(Address::from_proto)?,
+             })),
+-            Part::Data(data) => Ok(Self::Data(ProposalData::new(data.factor))),
++            Part::Data(data) => Ok(Self::Data(ProposalData::with_payload(
++                data.factor,
++                data.payload,
++            ))),
+             Part::Fin(fin) => Ok(Self::Fin(ProposalFin {
+                 signature: fin
+                     .signature
+@@ -154,6 +168,7 @@ impl Protobuf for ProposalPart {
+             Self::Data(data) => Ok(Self::Proto {
+                 part: Some(Part::Data(proto::ProposalData {
+                     factor: data.factor,
++                    payload: data.payload.clone(),
+                 })),
+             }),
+             Self::Fin(fin) => Ok(Self::Proto {
+-- 
+2.53.0
+

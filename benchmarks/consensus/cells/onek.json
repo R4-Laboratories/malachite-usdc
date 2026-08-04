@@ -1,0 +1,9 @@
+[
+  {"tag":"s3_d_n4","n":4,"blockBytes":136,"targetTime":"500ms","warmupMs":45000,"measureMs":120000},
+  {"tag":"s3_d_n10","n":10,"blockBytes":136,"targetTime":"500ms","warmupMs":45000,"measureMs":120000},
+  {"tag":"s3_d_n20","n":20,"blockBytes":136,"targetTime":"500ms","warmupMs":45000,"measureMs":120000},
+  {"tag":"s3_d_n20_r2","n":20,"blockBytes":136,"targetTime":"500ms","warmupMs":45000,"measureMs":120000},
+  {"tag":"s3_d_n30","n":30,"blockBytes":136,"targetTime":"500ms","warmupMs":45000,"measureMs":120000},
+  {"tag":"s4_d_n20","n":20,"blockBytes":136,"targetTime":"1ms","warmupMs":45000,"measureMs":120000},
+  {"tag":"s4_d_n20_r2","n":20,"blockBytes":136,"targetTime":"1ms","warmupMs":45000,"measureMs":120000}
+]

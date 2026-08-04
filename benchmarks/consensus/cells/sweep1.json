@@ -1,0 +1,22 @@
+[
+  { "tag": "s1_a_n4",     "n": 4,  "blockBytes": 1048576, "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_b_n4",     "n": 4,  "blockBytes": 167776,  "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_a_n7",     "n": 7,  "blockBytes": 1048576, "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_b_n7",     "n": 7,  "blockBytes": 167776,  "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_a_n10",    "n": 10, "blockBytes": 1048576, "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_b_n10",    "n": 10, "blockBytes": 167776,  "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_a_n13",    "n": 13, "blockBytes": 1048576, "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_b_n13",    "n": 13, "blockBytes": 167776,  "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_a_n16",    "n": 16, "blockBytes": 1048576, "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_b_n16",    "n": 16, "blockBytes": 167776,  "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_a_n20",    "n": 20, "blockBytes": 1048576, "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_b_n20",    "n": 20, "blockBytes": 167776,  "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_a_n20_r2", "n": 20, "blockBytes": 1048576, "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_b_n20_r2", "n": 20, "blockBytes": 167776,  "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_a_n30",    "n": 30, "blockBytes": 1048576, "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s1_b_n30",    "n": 30, "blockBytes": 167776,  "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s2_a_n20_1M",   "n": 20, "blockBytes": 1048576, "targetTime": "1ms", "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s2_b_n20_168K", "n": 20, "blockBytes": 167776,  "targetTime": "1ms", "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s2_a_n20_4M",   "n": 20, "blockBytes": 4194304, "targetTime": "1ms", "warmupMs": 45000, "measureMs": 120000 },
+  { "tag": "s2_b_n20_671K", "n": 20, "blockBytes": 671104,  "targetTime": "1ms", "warmupMs": 45000, "measureMs": 120000 }
+]
