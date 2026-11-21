@@ -1,4 +1,15 @@
+![malachite-usdc: illustrative UOR Foundation PNG placeholder, not approved project artwork](assets/readme-banner-PLACEHOLDER.png)
+
+*Temporary Foundation illustration, pending project brand approval.*
+
 # malachite-usdc
+
+**An experimental consensus benchmark comparing transaction references with repeated full-payload transmission.** The numbers below are measured in an emulated network and should not be generalized to all production deployments.
+
+[Benchmarks](#the-benchmarks) · [Mechanism](#the-idea) · [Repository contents](#what-is-in-this-repository) · [Reproduce](#reproduce-30-minutes-on-any-linux-box) · [Limits](#honest-limitations) · [Sources](#references)
+
+[![Benchmark evidence](https://img.shields.io/badge/evidence-benchmarks-718096)](#the-benchmarks)
+
 
 **Measured: consensus finality that stays flat as validators are added, and 1.7-2x more
 transactions per second - by referencing transactions instead of re-sending them during
